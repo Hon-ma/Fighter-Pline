@@ -1,5 +1,12 @@
 const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServer}=require('ws');
-const srv=http.createServer((q,r)=>{try{const d=fs.readFileSync(path.join(__dirname,'index.html'));r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(d)}catch(e){r.writeHead(500);r.end('error')}});
+/* 静的ファイル配信: / → index.html、/js/<名前>.js → js フォルダ(それ以外は404) */
+const srv=http.createServer((q,r)=>{
+  const p=(q.url||'/').split('?')[0];
+  let file=null,type='text/html; charset=utf-8';
+  if(p==='/'||p==='/index.html')file=path.join(__dirname,'index.html');
+  else if(/^\/js\/[a-z_]+\.js$/.test(p)){file=path.join(__dirname,p);type='text/javascript; charset=utf-8'}
+  if(!file){r.writeHead(404);r.end('not found');return}
+  fs.readFile(file,(e,d)=>{if(e){r.writeHead(404);r.end('not found');return}r.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'});r.end(d)})});
 const wss=new WebSocketServer({server:srv}),rooms=new Map();
 const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt','ml','mx','wp']);
 /* 設定値 */
