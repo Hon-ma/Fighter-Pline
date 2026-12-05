@@ -1,22 +1,23 @@
 const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServer}=require('ws');
 const srv=http.createServer((q,r)=>{try{const d=fs.readFileSync(path.join(__dirname,'index.html'));r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(d)}catch(e){r.writeHead(500);r.end('error')}});
 const wss=new WebSocketServer({server:srv}),rooms=new Map();
-const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt','ml','mx']);
+const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt','ml','mx','wp']);
 /* 設定値 */
 const N_TURNS=+process.env.TURNS||3,T_TURN=+process.env.TURN_SEC||90,CD=+process.env.CD||3,GAP=+process.env.GAP||5,BONUS=60;
 const PICK=+process.env.PICK||10,PLACE=+process.env.PLACE||60,NOPLACE=250;
 const FIELD={2:[2400,1500],3:[2900,1800],4:[3400,2100]};
 const POOL=['wall','saw','glue','mine','cutter','panel','laser','hole'];
-const LIFE={wall:3,saw:2,glue:2,mine:2,cutter:3,panel:3,laser:2,hole:1};
+const LIFE={wall:3,saw:2,glue:2,mine:2,cutter:3,panel:3,laser:2,hole:2};
 /* アイテム設定 */
 const ITEMS=['missile','drink','shield','life','big'];
 const IT_FIRST=+process.env.ITEM_FIRST||5,IT_MIN=+process.env.ITEM_MIN||6,IT_MAX=+process.env.ITEM_MAX||10,IT_CAP=+process.env.ITEM_CAP||3,IT_WARN=+process.env.ITEM_WARN||2.5,IT_LIFE=+process.env.ITEM_LIFE||20;
+const SHIPS=['plain','omitoast','tanker','highline','bonaparte','weolpan','afterimage','spine','kyuushiki','plain2'];
 const spn=(s,w,h)=>[[300,300],[w-300,h-300],[w-300,300],[300,h-300]][s];
 const send=(w,m)=>{if(w.readyState===1)w.send(JSON.stringify(m))};
 const all=(r,m,ex)=>r.ps.forEach(w=>w&&w!==ex&&send(w,m));
-const roster=r=>r.ps.map((w,i)=>w?{slot:i,name:w.name}:null).filter(Boolean);
+const roster=r=>r.ps.map((w,i)=>w?{slot:i,name:w.name,ship:w.ship}:null).filter(Boolean);
 const present=r=>r.ps.map((w,i)=>w?i:-1).filter(i=>i>=0);
-function deal(){const a=POOL.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,3)}
+function deal(n){const a=POOL.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n||3)}
 function fix(r,x,y){const cl=(v,m)=>Math.max(20,Math.min(m-20,v));x=cl(x,r.fw);y=cl(y,r.fh);
  for(let k=0;k<2;k++)present(r).forEach(i=>{const [sx,sy]=spn(i,r.fw,r.fh);let dx=x-sx,dy=y-sy,d=Math.hypot(dx,dy);
   if(d<NOPLACE){if(d<1){dx=1;dy=0;d=1}x=sx+dx/d*NOPLACE;y=sy+dy/d*NOPLACE}});
@@ -35,7 +36,7 @@ function stopItems(r){clearTimeout(r.ito);r.items=[]}
 /* ターン進行: 選択 → 設置 → カウントダウン → 戦闘 → 結果 */
 function startTurn(r){stopItems(r);r.turn++;r.base={...r.sc};r.traps=r.traps.filter(t=>t.exp>=r.turn);
  r.ph='pick';r.sel={};r.picks={};r.put={};r.cur={};r.deal={};
- present(r).forEach(i=>{r.deal[i]=deal();send(r.ps[i],{t:'pick',n:r.turn,N:N_TURNS,T:PICK,cards:r.deal[i],traps:r.traps})});
+ present(r).forEach(i=>{r.deal[i]=deal(r.ps[i].ship==='bonaparte'?4:3);send(r.ps[i],{t:'pick',n:r.turn,N:N_TURNS,T:PICK,cards:r.deal[i],traps:r.traps})});
  r.to=setTimeout(()=>startPlace(r),PICK*1000)}
 function startPlace(r){r.ph='place';
  present(r).forEach(i=>{const c=r.deal[i];r.picks[i]=c[r.sel[i]!=null?r.sel[i]:Math.floor(Math.random()*c.length)]});
@@ -68,15 +69,16 @@ wss.on('connection',ws=>{
     r={code:c,ps:[null,null,null,null],host:-1,phase:'lobby',ph:'',turn:0,T:0,sc:{},st:{},base:{},traps:[],tid:0,items:[],iid:0,sel:{},picks:{},put:{},cur:{},deal:{},fw:2400,fh:1500};rooms.set(c,r)}
    if(r.phase==='play')return send(ws,{t:'err',msg:'対戦中です'});
    const s=r.ps.indexOf(null);if(s<0)return send(ws,{t:'err',msg:'満員です'});
-   ws.r=r;ws.slot=s;ws.name=String(m.name||'player').slice(0,12);r.ps[s]=ws;if(r.host<0)r.host=s;
+   ws.r=r;ws.slot=s;ws.name=String(m.name||'player').slice(0,12);ws.ship=SHIPS.includes(m.ship)?m.ship:'plain';r.ps[s]=ws;if(r.host<0)r.host=s;
    send(ws,{t:'room',code:r.code,me:s});all(r,{t:'roster',ps:roster(r),host:r.host});return}
   const r=ws.r;if(!r)return;
+  if(m.t==='ship'){if(r.phase!=='play'&&SHIPS.includes(m.id)){ws.ship=m.id;all(r,{t:'roster',ps:roster(r),host:r.host})}return}
   if(m.t==='start'){
    if(ws.slot!==r.host||r.phase==='play'||present(r).length<2)return;
    [r.fw,r.fh]=FIELD[present(r).length];
    r.phase='play';r.turn=0;r.sc={};r.st={};r.base={};r.traps=[];r.tid=0;r.items=[];r.iid=0;
    all(r,{t:'start',fw:r.fw,fh:r.fh,N:N_TURNS});startTurn(r);return}
-  if(m.t==='sel'){if(r.ph==='pick'&&r.deal[ws.slot]&&m.i>=0&&m.i<3){r.sel[ws.slot]=m.i|0;
+  if(m.t==='sel'){if(r.ph==='pick'&&r.deal[ws.slot]&&m.i>=0&&m.i<r.deal[ws.slot].length){r.sel[ws.slot]=m.i|0;
     all(r,{t:'selst',s:Object.fromEntries(present(r).map(i=>[i,r.sel[i]!=null]))})}return}
   if(m.t==='cur'){if(r.ph==='place'){r.cur[ws.slot]={x:+m.x||0,y:+m.y||0,a:+m.a||0};all(r,{...m,from:ws.slot},ws)}return}
   if(m.t==='put'){if(r.ph==='place'){doPut(r,ws.slot,+m.x||0,+m.y||0,+m.a||0);if(allReady(r))endPlace(r)}return}
@@ -84,7 +86,6 @@ wss.on('connection',ws=>{
    const it=r.items[k],n=Date.now();if(n<it.at-200||n>it.exp+500)return;
    r.items.splice(k,1);all(r,{t:'ipg',id:it.id,by:ws.slot,type:it.type});return}
   if(RELAY.has(m.t)){
-   if(m.t==='mt')r.traps=r.traps.filter(t=>!(t.id===m.id&&t.type==='mine'));
    if(m.t==='st'){r.sc[ws.slot]=m.sc;r.st[ws.slot]={sc:m.sc,k:m.k,dth:m.dth,ln:m.ln,sg:m.sg,bn:m.bn,it:m.it}}
    all(r,{...m,from:ws.slot},ws)}});
  ws.on('close',()=>{const r=ws.r;if(!r)return;r.ps[ws.slot]=null;
