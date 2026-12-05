@@ -1,7 +1,7 @@
 const http=require('http'),fs=require('fs'),path=require('path'),{WebSocketServer}=require('ws');
 const srv=http.createServer((q,r)=>{try{const d=fs.readFileSync(path.join(__dirname,'index.html'));r.writeHead(200,{'Content-Type':'text/html; charset=utf-8'});r.end(d)}catch(e){r.writeHead(500);r.end('error')}});
 const wss=new WebSocketServer({server:srv}),rooms=new Map();
-const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit']);
+const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt']);
 /* 設定値 */
 const N_TURNS=+process.env.TURNS||3,T_TURN=+process.env.TURN_SEC||90,CD=+process.env.CD||3,GAP=+process.env.GAP||5,BONUS=60;
 const PICK=+process.env.PICK||10,PLACE=+process.env.PLACE||60,NOPLACE=250;
@@ -67,6 +67,7 @@ wss.on('connection',ws=>{
   if(m.t==='cur'){if(r.ph==='place'){r.cur[ws.slot]={x:+m.x||0,y:+m.y||0,a:+m.a||0};all(r,{...m,from:ws.slot},ws)}return}
   if(m.t==='put'){if(r.ph==='place'){doPut(r,ws.slot,+m.x||0,+m.y||0,+m.a||0);if(allReady(r))endPlace(r)}return}
   if(RELAY.has(m.t)){
+   if(m.t==='mt')r.traps=r.traps.filter(t=>!(t.id===m.id&&t.type==='mine'));
    if(m.t==='st'){r.sc[ws.slot]=m.sc;r.st[ws.slot]={sc:m.sc,k:m.k,dth:m.dth,ln:m.ln,sg:m.sg,bn:m.bn}}
    all(r,{...m,from:ws.slot},ws)}});
  ws.on('close',()=>{const r=ws.r;if(!r)return;r.ps[ws.slot]=null;
