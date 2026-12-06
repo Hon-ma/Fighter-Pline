@@ -19,15 +19,24 @@ const C = {
   dashV: 900,
   respawn: 3,
   minArea: 1200,
-  S: { kill: 100, dmg: 1, line: 0.02, siege: 20, death: -20, item: 10 }
+  S: {
+    kill: 100,
+    dmg: 0.4 /* 撃ち合いでダメージ点が膨らみすぎないよう抑える */,
+    line: 0.02,
+    siege: 20,
+    death: -20,
+    item: 10
+  }
 };
 
 /* アイテム設定(遊びながら調整) */
 const IT = {
-  pick: 22,
+  pick: 22 /* アイテムの見た目の半径 */,
+  grab: 32 /* 取得判定の半径(自機の半径は別に加算)。見た目より大きくして取りやすくする */,
   life: 0.33,
   drinkT: 5,
   shieldT: 10,
+  shieldHP: 30 /* シールドが吸収できるダメージ量(0なら従来の「1回だけ無効」) */,
   shieldGrace: 0.5,
   bigT: 10,
   bigK: 2.5,
@@ -37,10 +46,39 @@ const IT = {
     mul: 3,
     step: 0.5,
     vmax: 729,
-    turn: 4.5,
-    rels: [200, 100, 50],
+    turn: 6 /* 旋回性能(rad/s) */,
     waves: 3,
     gap: 0.3,
+    /* 1発目=直進(偏差射撃)、2発目=正面から衝突、3発目=真後ろから追跡
+       side: 目標の前(+1)/後ろ(-1)へ回り込む。cone: 回り込み完了とみなす角度(cos)。off*: 回り込み先の距離。offV: 目標が速いほど先へ寄せる係数。lat: 横へずらす割合(目標の背中/正面を突っ切らないため)。rel: 最後の直進に切り替える距離 */
+    kinds: [
+      { id: 'straight', name: '直進', col: '#ff7a45' },
+      {
+        id: 'front',
+        name: '正面衝突',
+        col: '#ff4fa3',
+        side: 1,
+        cone: 0.55,
+        offMin: 220,
+        offMax: 450,
+        offK: 0.5,
+        offV: 1,
+        lat: 0.6,
+        rel: 60
+      },
+      {
+        id: 'rear',
+        name: '背後追跡',
+        col: '#4fd8ff',
+        side: -1,
+        cone: 0.55,
+        offMin: 220,
+        offMax: 450,
+        offK: 0.5,
+        lat: 0.6,
+        rel: 60
+      }
+    ],
     homeT: 8,
     r: 4,
     boomR: 90,
@@ -151,7 +189,7 @@ const SH = [
     sp: 3,
     wt: 3,
     d: '全身に棘があるアブナイ機体。',
-    p: '機体の全方向に前方と同じ攻撃判定がある。',
+    p: '機体の周囲にトゲの領域があり、近づいた敵に継続ダメージを与える。',
     spine: 1
   },
   {
@@ -297,3 +335,181 @@ const ICON = {
 };
 
 const MM = { w: 168, h: 105, x: VW - 168 - 12, y: VH - 105 - 12 };
+
+/* カメラ: 臨界減衰ばねで「自機+先読み」へなめらかに追従(速度が急変しない) */
+const CAM = {
+  omega: 5 /* 大きいほど素早く追従 */,
+  lead: 0.6 /* 先読み(秒) */,
+  leadMax: 320 /* 先読みの上限px */
+};
+
+/* ---------- 基本攻撃(Shiftキー長押しで射撃) ----------
+   dmg=1発のダメージ / burst=1回の射撃の連射数 / gap=連射間隔 / cd=射撃後の硬直(次を撃てるまで)
+   cost=1回の射撃の消費エネルギー(アフターイメージは1発ごと) / cnt=同時発射数 / v=弾速 / r=弾の半径 / range=射程
+   消費はおよそ毎秒12前後の持続射撃になるよう揃えてある(回復は静止時6・全速時22 → 走りながらなら保つ、止まると減る) */
+const WP = {
+  plain: {
+    n: 'プレーンアサルト',
+    d: 'ブースト中は硬直が半減する。',
+    dmg: 3,
+    burst: 3,
+    gap: 0.07,
+    cd: 0.35,
+    cost: 7,
+    v: 900,
+    r: 3,
+    range: 520,
+    sp: 'boostCD'
+  },
+  omitoast: {
+    n: '焼きたてトースト弾',
+    d: '着弾地点に2秒間炎を残し、触れた敵に毎秒3ダメージ(設置者本人は受けない)。',
+    dmg: 3,
+    burst: 2,
+    gap: 0.09,
+    cd: 0.45,
+    cost: 7.5,
+    v: 840,
+    r: 3.5,
+    range: 460,
+    sp: 'fire'
+  },
+  tanker: {
+    n: 'ヘビーインパクト砲',
+    d: '当たると強いノックバックと0.35秒のスタン(スタン後1秒は再スタンしない)。',
+    dmg: 20,
+    burst: 1,
+    gap: 0,
+    cd: 1.0,
+    cost: 12,
+    v: 820,
+    r: 5,
+    range: 500,
+    sp: 'heavy',
+    kb: 380,
+    stun: 0.35
+  },
+  highline: {
+    n: 'エネルギーブラスト',
+    d: '1発目は太く短く、2発目は細く長い。',
+    dmg: 7,
+    burst: 2,
+    gap: 0.1,
+    cd: 0.5,
+    cost: 8.5,
+    v: 900,
+    r: 3,
+    range: 500,
+    sp: 'dual',
+    shots: [
+      { v: 820, r: 5, range: 320 },
+      { v: 1050, r: 2.5, range: 680 }
+    ]
+  },
+  bonaparte: {
+    n: 'エンシェントロケット',
+    d: '正面にいる相手を軽くホーミングする。',
+    dmg: 3,
+    burst: 3,
+    gap: 0.08,
+    cd: 0.45,
+    cost: 8,
+    v: 800,
+    r: 3.5,
+    range: 560,
+    sp: 'homing',
+    turn: 1.6,
+    cone: 0.8
+  },
+  weolpan: {
+    n: '位相シフトビーム',
+    d: '最速・最長射程。敵機を貫通し、壁(妨害)もすり抜ける。',
+    dmg: 4,
+    burst: 2,
+    gap: 0.07,
+    cd: 0.45,
+    cost: 8,
+    v: 1150,
+    r: 2.5,
+    range: 850,
+    sp: 'pierce'
+  },
+  afterimage: {
+    n: 'アクセラレーション・ガトリング',
+    d: '機体の速度が上がるほど連射間隔が短くなる(0.1秒→0.065秒)。',
+    dmg: 1,
+    burst: 1,
+    gap: 0,
+    cd: 0.1,
+    cdMin: 0.065,
+    cost: 1,
+    v: 940,
+    r: 2.5,
+    range: 480,
+    spread: 0.06,
+    sp: 'accRate'
+  },
+  spine: {
+    n: 'ニードルショットガン',
+    d: '時間差なしで前方扇状に3発を同時に発射する。',
+    dmg: 5,
+    burst: 1,
+    gap: 0,
+    cd: 0.8,
+    cost: 10,
+    cnt: 3,
+    fan: 0.16,
+    v: 880,
+    r: 2.5,
+    range: 360,
+    sp: 'fan'
+  },
+  kyuushiki: {
+    n: '誘爆フレア弾',
+    d: '着弾地点が小爆発する(直撃した相手は爆風を受けない)。地雷の感知範囲を通ると、その地雷の起爆が始まる。',
+    dmg: 2,
+    burst: 3,
+    gap: 0.07,
+    cd: 0.4,
+    cost: 8,
+    v: 900,
+    r: 3,
+    range: 520,
+    sp: 'flare',
+    boomR: 45,
+    boomDmg: 2
+  },
+  plain2: {
+    n: 'デュアルアサルト',
+    d: '並列2発。遠くへ飛ぶほど2列の軌道が波打ってブレる。',
+    dmg: 2,
+    burst: 2,
+    gap: 0.07,
+    cd: 0.4,
+    cost: 7,
+    cnt: 2,
+    offset: 6,
+    v: 930,
+    r: 2.5,
+    range: 540,
+    sp: 'wobble'
+  }
+};
+const WP_SYS = {
+  spineAuraR: 19 /* スパインの近接トゲの半径(相手の半径は別に加算) */,
+  spineAuraTick: 0.25,
+  spineAuraDmg: 2,
+  flinchPerDmg: 0.035 /* 被弾1ダメージあたり、自分の射撃がブレる角度(rad) */,
+  flinchMax: 0.25,
+  flinchRec: 0.35 /* ブレの回復(rad/秒) */,
+  slowPerDmg: 0.018 /* 被弾1ダメージあたりの減速率 */,
+  slowMax: 0.35,
+  noEnergyCdK: 1.6 /* エネルギー不足で撃つときの硬直倍率 */,
+  inherit: 0.25 /* 弾が引き継ぐ機体速度の割合 */,
+  stunImm: 1.0 /* スタン後の再スタン無効時間 */,
+  fireR: 40,
+  fireT: 2.0,
+  fireDps: 3,
+  fireTick: 0.5,
+  mineSense: 75 /* 地雷の感知半径(traps.jsの値と同じ) */
+};

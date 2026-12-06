@@ -10,6 +10,15 @@ function mkp(i, name) {
     burnBy: 0,
     bub: false,
     msq: null,
+    aimSpread: 0,
+    stunT: 0,
+    stunImm: 0,
+    fireT: 0,
+    blkT: 0,
+    shHP: 0,
+    snb: false,
+    auraT: {},
+    wp: { burstRem: 0, burstT: 0, cdT: 0, cdM: 1, idx: 0, noEn: false },
     i,
     name,
     col: COL[i],
@@ -91,7 +100,7 @@ function setLine(on) {
 
 function press() {
   const p = M;
-  if (!p || !p.alive || sub != 'fight') return;
+  if (!p || !p.alive || sub != 'fight' || p.stunT > 0) return;
   const n = performance.now() / 1000;
   if (n - p.lp < 0.25) {
     if (p.prev) {
@@ -156,10 +165,14 @@ function upd(p, dt) {
   }
   p.dcd = Math.max(0, p.dcd - dt);
   p.wcd = Math.max(0, p.wcd - dt);
-  const l = K.ArrowLeft || K.KeyA ? 1 : 0,
-    r = K.ArrowRight || K.KeyD ? 1 : 0,
-    u = K.ArrowUp || K.KeyW ? 1 : 0,
-    d = K.ArrowDown || K.KeyS ? 1 : 0,
+  p.stunT = Math.max(0, p.stunT - dt);
+  p.stunImm = Math.max(0, p.stunImm - dt);
+  p.blkT = Math.max(0, p.blkT - dt);
+  const stn = p.stunT > 0 /* スタン中は操作できない(慣性で流れる) */,
+    l = !stn && (K.ArrowLeft || K.KeyA) ? 1 : 0,
+    r = !stn && (K.ArrowRight || K.KeyD) ? 1 : 0,
+    u = !stn && (K.ArrowUp || K.KeyW) ? 1 : 0,
+    d = !stn && (K.ArrowDown || K.KeyS) ? 1 : 0,
     dx = r - l,
     dy = d - u,
     has = dx || dy;
@@ -235,6 +248,7 @@ function upd(p, dt) {
       setLine(false);
     } else linePt(p, { x: p.x, y: p.y });
   }
+  weaponTick(p, dt);
 }
 
 function linePt(p, np) {
@@ -344,26 +358,45 @@ function carveMine(poly) {
 }
 
 function hurt(p, dmg, by, kd) {
-  if (p.inv > 0 || !p.alive) return;
+  /* 戻り値: ダメージが通ったらtrue(無敵・シールドで防いだらfalse)。kd: 1=妨害/アイテム由来, 'b'=基本攻撃/炎/トゲ */
+  if (p.inv > 0 || !p.alive) return false;
   if (p.shT > 0) {
+    let pass = false;
+    if (IT.shieldHP > 0 && dmg < 9999) {
+      /* シールドは一定量(IT.shieldHP)までダメージを吸収し、割れたら超過分だけ通す */
+      p.shHP -= dmg;
+      if (p.shHP > 0) {
+        dmgPop(p, 'ガード', IC.shield, 16);
+        if (!(p.blkT > 0)) {
+          tx({ t: 'blk' });
+          p.blkT = 0.3;
+        }
+        return false;
+      }
+      dmg = -p.shHP;
+      pass = dmg > 0;
+    }
     p.shT = 0;
+    p.shHP = 0;
     p.inv = IT.shieldGrace;
     shake(5);
     fx.push({ boom: { x: p.x, y: p.y, r: 50 }, col: IC.shield, t: 0 });
-    toast_('シールドが攻撃を防いだ', IC.shield);
+    toast_('シールドが割れた', IC.shield);
     dmgPop(p, 'ガード', IC.shield, 16);
-    return;
+    tx({ t: 'blk' });
+    if (!pass) return false;
   }
   {
     const a = pl[by];
-    if (kd && a && a.sd.trapK) dmg *= a.sd.trapK; /* 九式: 妨害・アイテムのダメージ増 */
-    if (p.sd.red && dmg < 9999) dmg = Math.max(1, Math.floor(dmg * (1 - p.sd.red)));
-  } /* タンカー: 軽減(最低1) */
+    if (kd === 1 && a && a.sd.trapK) dmg *= a.sd.trapK; /* 九式: 妨害・アイテムのダメージ増 */
+    if (p.sd.red && dmg < 9999) dmg *= 1 - p.sd.red; /* タンカー: 一律で軽減 */
+  }
   dmgPop(
     p,
-    dmg >= 9999 ? '即死' : '-' + Math.max(1, Math.round(dmg)),
+    dmg >= 9999 ? '即死' : fmtDmg(dmg),
     '#ff5a5a',
-    16 + Math.min(12, dmg * 0.35)
+    16 + Math.min(12, dmg * 0.35),
+    dmg >= 9999 ? undefined : dmg
   );
   p.hp -= dmg;
   const k = p.hp <= 0;
@@ -381,9 +414,9 @@ function hurt(p, dmg, by, kd) {
     clearFx(p);
     dshake(dmg, 10);
     hs(0.1);
-  } else dshake(dmg);
+  } else dshake(dmg, 0, kd === 'b');
+  return true;
 }
-
 function collide(dt) {
   for (const k in cd) cd[k] = Math.max(0, cd[k] - dt);
   const p = M;
@@ -402,8 +435,8 @@ function collide(dt) {
     p.y -= ny * (rr - d) * sh_; /* 重い相手ほど自分が弾かれる */
     if (cd[q.i] > 0) continue;
     const qs = q.dash ? C.dashV : Math.hypot(q.vx, q.vy),
-      front = (q.sd.spine || -(Math.cos(q.a) * nx + Math.sin(q.a) * ny) > 0.5) && qs > 60,
-      mine = (p.sd.spine || Math.cos(p.a) * nx + Math.sin(p.a) * ny > 0.5) && sp(p) > 60;
+      front = -(Math.cos(q.a) * nx + Math.sin(q.a) * ny) > 0.5 && qs > 60,
+      mine = Math.cos(p.a) * nx + Math.sin(p.a) * ny > 0.5 && sp(p) > 60;
     if (front || mine) {
       cd[q.i] = 0.5;
       hs(0.06);
@@ -417,8 +450,31 @@ function collide(dt) {
   }
 }
 
-function dshake(d, m) {
-  sh = Math.max(sh, m || 0, Math.min(18, 9 + d * 0.3));
+function dshake(d, m, soft) {
+  /* どんなダメージでも画面を揺らす。連射の弾(soft)は弱めにして揺れっぱなしを避ける */
+  sh = Math.max(sh, m || 0, soft ? Math.min(14, 3 + d * 0.9) : Math.min(18, 9 + d * 0.3));
+}
+/* 被ダメージの浮遊表示。amt を渡すと、同じ相手への短時間の連続ダメージは1つに合算する */
+function dmgPop(p, txt, col, size, amt) {
+  if (amt !== undefined) {
+    const f = dmgTxt.find(f => f.p === p && f.col === col && f.amt !== undefined && f.t < 0.3);
+    if (f) {
+      f.amt += amt;
+      f.txt = fmtDmg(f.amt);
+      f.size = Math.max(f.size, size);
+      return;
+    }
+  } else if (dmgTxt.some(f => f.p === p && f.txt === txt && f.t < 0.4)) return;
+  dmgTxt.push({
+    x: p.x + (Math.random() - 0.5) * 24,
+    y: p.y - 18 - C.r * (p.sz - 1),
+    t: 0,
+    txt,
+    col,
+    size,
+    p,
+    amt
+  });
 }
 
 /* 通常サイズは中心点のみ判定。巨大化中は機体の半径ぶんの円で判定する */
@@ -429,9 +485,4 @@ function hitPoly(poly, p) {
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
     if (dps(p.x, p.y, poly[j], poly[i]) < r) return true;
   return false;
-}
-
-/* 被ダメージの浮遊表示を出す */
-function dmgPop(p, txt, col, size) {
-  dmgTxt.push({ x: p.x + (Math.random() - 0.5) * 24, y: p.y - 18 - C.r * (p.sz - 1), t: 0, txt, col, size });
 }

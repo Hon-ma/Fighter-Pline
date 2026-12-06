@@ -71,10 +71,13 @@ let ws,
   shipScr = false /* 機体選択画面を開いているか */,
   cd0 = '' /* 機体選択へ移るときに退避する部屋コード入力 */,
   dmgTxt = [] /* 被ダメージの浮遊表示 */,
+  bullets = [] /* 基本攻撃の弾 */,
+  fires = [] /* 炎ゾーン */,
+  bseq = 0,
   lastSt = 0,
   last = performance.now();
 
-const cam = { x: W / 2, y: H / 2, lx: 0, ly: 0 },
+const cam = { x: W / 2, y: H / 2, vx: 0, vy: 0 },
   view = { x: W / 2, y: H / 2 };
 
 try {

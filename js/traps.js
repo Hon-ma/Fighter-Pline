@@ -81,7 +81,7 @@ function trapFx(p, dt) {
           p.b = Math.max(0, p.b - 2 * dt);
           if (p.dt <= 0) {
             const sp_ = Math.hypot(p.vx, p.vy),
-              cap = p.vmax * 0.35;
+              cap = p.vmax * 0.35 * p.mass; /* 重い機体ほど粘着の影響が小さい */
             if (sp_ > cap) {
               const f = 1 - (1 - cap / sp_) * Math.min(1, 8 * dt);
               p.vx *= f;
@@ -126,7 +126,7 @@ function trapFx(p, dt) {
           dy = t.y - p.y,
           d = Math.hypot(dx, dy);
         if (d < 350 && d > 0.1) {
-          const a = 2855 * Math.pow(1 - d / 350, 2);
+          const a = (2855 * Math.pow(1 - d / 350, 2)) / p.mass; /* 重い機体ほど引き寄せられにくい */
           p.vx += (dx / d) * a * dt;
           p.vy += (dy / d) * a * dt;
           if (d < 22 + C.r * (p.sz - 1)) hurt(p, 9999, t.o, 1);

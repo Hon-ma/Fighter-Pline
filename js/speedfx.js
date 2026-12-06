@@ -4,7 +4,11 @@
 let SFX = 1 /* 演出の強さ: 1=標準 .5=弱 0=OFF */,
   zm = 1 /* 現在のズーム(1より小さいほど広く見える) */,
   spdD = 0 /* 表示用になめらかにした速度 */,
-  sfxF = 0; /* 速度の強さ 0〜1 (200px/sから700px/sで0→1)×SFX */
+  sfxF = 0 /* 速度の強さ 0〜1 (200px/sから700px/sで0→1)×SFX */,
+  cvx = 0,
+  cvy = 0 /* カメラの動き(背景が流れる向き)をなめらかにしたもの */,
+  pvx = null,
+  pvy = null;
 
 const SFX_TUNE = {
   zoomMax: 0.1 /* 最高速付近でのズームアウト量 */,
@@ -48,16 +52,29 @@ function sfxUpdate(dt) {
   else zm = 1;
   if (SFX == 0) zm = 1; /* OFFなら即座に等倍 */
   zm += (zt - zm) * (1 - Math.exp(-(zt < zm ? 9 : 2.5) * dt));
-  /* 流れる線: 視差で自機より速く後ろへ流す */
-  if (live && spdD > 150)
-    for (const d of dust) {
-      d.x -= p.vx * d.s * dt * zm;
-      d.y -= p.vy * d.s * dt * zm;
-      if (d.x < -60) d.x += VW + 120;
-      else if (d.x > VW + 60) d.x -= VW + 120;
-      if (d.y < -60) d.y += VH + 120;
-      else if (d.y > VH + 60) d.y -= VH + 120;
-    }
+  /* 流れる線: 背景と同じ「カメラの動き」に視差(s倍)を付けて流す。自機の速度では動かさない */
+  if (pvx === null) {
+    pvx = view.x;
+    pvy = view.y;
+  }
+  let dvx = view.x - pvx,
+    dvy = view.y - pvy;
+  pvx = view.x;
+  pvy = view.y;
+  if (Math.abs(dvx) > 300 || Math.abs(dvy) > 300) dvx = dvy = 0; /* 復活・ターン開始などのカメラ瞬間移動 */
+  if (dt > 0) {
+    const kv = 1 - Math.exp(-10 * dt);
+    cvx += (dvx / dt - cvx) * kv;
+    cvy += (dvy / dt - cvy) * kv;
+  }
+  for (const d of dust) {
+    d.x -= dvx * d.s * zm;
+    d.y -= dvy * d.s * zm;
+    if (d.x < -60) d.x += VW + 120;
+    else if (d.x > VW + 60) d.x -= VW + 120;
+    if (d.y < -60) d.y += VH + 120;
+    else if (d.y > VH + 60) d.y -= VH + 120;
+  }
   /* トレイル用の位置履歴(全プレイヤー) */
   for (const q of Object.values(pl)) {
     if (!q.alive || sub != 'fight') {
@@ -74,16 +91,17 @@ function sfxUpdate(dt) {
 
 /* 流れる線(画面座標): 進行方向と平行な細い線が後ろへ流れる */
 function drawSpeedLines() {
-  const p = M;
-  if (!(phase == 'play' && sub == 'fight' && p && p.alive) || sfxF <= 0.02 || spdD < 200) return;
-  const ux = p.vx / (Math.hypot(p.vx, p.vy) || 1),
-    uy = p.vy / (Math.hypot(p.vx, p.vy) || 1);
+  const cs = Math.hypot(cvx, cvy) * zm,
+    fc = Math.max(0, Math.min(1, (cs - 200) / 700)) * SFX;
+  if (!(phase == 'play' && sub == 'fight') || fc <= 0.02) return;
+  const ux = cvx / (Math.hypot(cvx, cvy) || 1),
+    uy = cvy / (Math.hypot(cvx, cvy) || 1);
   g.save();
   g.lineCap = 'round';
   g.strokeStyle = LT ? '#51618a' : '#cfe8ff';
   for (const d of dust) {
-    const L = Math.min(150, spdD * 0.07 * d.s);
-    g.globalAlpha = 0.32 * sfxF * d.a;
+    const L = Math.min(150, cs * 0.07 * d.s);
+    g.globalAlpha = 0.32 * fc * d.a;
     g.lineWidth = 1 + d.s * 0.4;
     g.beginPath();
     g.moveTo(d.x, d.y);

@@ -12,6 +12,9 @@ function loop(t) {
     mineTick();
     msTick(dt);
     msqTick(dt);
+    bulletTick(dt);
+    fireTick(dt);
+    auraTick(dt);
     deadTick(t);
   }
   if (sub == 'pick') {

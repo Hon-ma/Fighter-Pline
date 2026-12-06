@@ -38,7 +38,7 @@ function ui_() {
       .join('');
     h =
       phase == 'lobby'
-        ? `<div>部屋コード</div><b>${esc(code)}</b><div style="display:flex;gap:18px">${list}</div><button class="sub" onclick="openShip()">機体変更</button><div style="font-size:12px;opacity:.75">移動: 矢印/WASD　ライン: Space(2連打でブースト)　アイテム: 触れて取得　T: 背景切替　F: 全画面　V: スピード演出</div>`
+        ? `<div>部屋コード</div><b>${esc(code)}</b><div style="display:flex;gap:18px">${list}</div><button class="sub" onclick="openShip()">機体変更</button><div style="font-size:12px;opacity:.75">移動: 矢印/WASD　ライン: Space(2連打でブースト)　射撃: Shift長押し　アイテム: 触れて取得　T: 背景切替　F: 全画面　V: スピード演出</div>`
         : `<b>結果</b>` +
           res
             .map(r => {
@@ -90,7 +90,7 @@ const statRow = (name, v) =>
 
 function shipDetail(id) {
   const x = SHM[id];
-  return `<div style="display:flex;gap:24px;align-items:center;justify-content:center">${shipSvg(id)}<div style="text-align:left;display:flex;flex-direction:column;gap:5px"><b style="font-size:22px;letter-spacing:0">${x.n}${id == myShip ? ' ✔' : ''}</b>${statRow('体力', x.hp)}${statRow('速度', x.sp)}${statRow('重量', x.wt)}</div></div><div style="font-size:13px">${x.d}</div><div style="font-size:13px;color:#ffd54a;max-width:720px">${x.p}</div>${UNL.has(id) ? '' : '<div style="font-size:12px;opacity:.8">🔒 未解放</div>'}`;
+  return `<div style="display:flex;gap:24px;align-items:center;justify-content:center">${shipSvg(id)}<div style="text-align:left;display:flex;flex-direction:column;gap:5px"><b style="font-size:22px;letter-spacing:0">${x.n}${id == myShip ? ' ✔' : ''}</b>${statRow('体力', x.hp)}${statRow('速度', x.sp)}${statRow('重量', x.wt)}</div></div><div style="font-size:13px">${x.d}</div><div style="font-size:13px;color:#ffd54a;max-width:720px">${x.p}</div><div style="font-size:13px;color:#ff9f6a;max-width:720px">基本攻撃(Shift): ${WP[id].n}　${wpLine(WP[id])}</div><div style="font-size:12px;opacity:.85;max-width:720px">${WP[id].d}</div>${UNL.has(id) ? '' : '<div style="font-size:12px;opacity:.8">🔒 未解放</div>'}`;
 }
 
 function shipScreen() {

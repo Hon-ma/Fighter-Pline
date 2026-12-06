@@ -82,6 +82,8 @@ function onMsg(m) {
     case 'start':
       phase = 'play';
       shipScr = false;
+      bullets = [];
+      fires = [];
       ui.style.display = 'none';
       W = m.fw;
       H = m.fh;
@@ -136,6 +138,8 @@ function onMsg(m) {
       M.inv = 2;
       items = [];
       ms = [];
+      bullets = [];
+      fires = [];
       break;
     case 'tm':
       T = m.T;
@@ -144,6 +148,8 @@ function onMsg(m) {
       sub = 'gap';
       items = [];
       ms = [];
+      bullets = [];
+      fires = [];
       clearFx(M);
       setLine(false);
       Object.assign(M, { vx: 0, vy: 0, v: 0, b: 0 });
@@ -185,6 +191,7 @@ function onMsg(m) {
         shd: !!m.sh,
         edb: !!m.ed,
         bub: !!m.bu,
+        snb: !!m.sn,
         ts: performance.now()
       });
       if (!was && m.al) {
@@ -269,7 +276,17 @@ function onMsg(m) {
       if (q) boom(q, m.x, m.y, false);
       break;
     }
-    case 'hit':
+    case 'hit': {
+      /* 被弾した本人が判定して知らせてくる。全員の画面に、被弾した機体の頭上へダメージを出す */
+      const v = pl[f];
+      if (v)
+        dmgPop(
+          v,
+          m.dmg >= 9999 ? '即死' : fmtDmg(m.dmg),
+          m.by == me ? '#ffd54a' : '#ff9f43',
+          14 + Math.min(10, m.dmg * 0.3),
+          m.dmg >= 9999 ? undefined : m.dmg
+        );
       if (m.by == me && M) {
         M.sc += m.dmg * C.S.dmg;
         if (m.kill) {
@@ -278,6 +295,23 @@ function onMsg(m) {
         }
       }
       break;
+    }
+    case 'fi':
+      addBullets(f, m.n, m.k, m.vx, m.vy, m.b);
+      break;
+    case 'bx': {
+      const b = bullets.find(x => x.id == m.id);
+      if (b && !b.done) {
+        b.done = true;
+        bulletEnd(b, m.x, m.y, f);
+      }
+      break;
+    }
+    case 'blk': {
+      const v = pl[f];
+      if (v) dmgPop(v, 'ガード', IC.shield, 14);
+      break;
+    }
   }
 }
 
@@ -323,6 +357,7 @@ function sendSt() {
     sz: p.bgT > 0 ? IT.bigK : 1,
     sh: p.shT > 0 ? 1 : 0,
     ed: p.edT > 0 ? 1 : 0,
-    bu: p.burnN > 0 ? 1 : 0
+    bu: p.burnN > 0 ? 1 : 0,
+    sn: p.stunT > 0 ? 1 : 0
   });
 }

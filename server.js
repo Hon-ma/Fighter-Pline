@@ -8,7 +8,7 @@ const srv=http.createServer((q,r)=>{
   if(!file){r.writeHead(404);r.end('not found');return}
   fs.readFile(file,(e,d)=>{if(e){r.writeHead(404);r.end('not found');return}r.writeHead(200,{'Content-Type':type,'Cache-Control':'no-cache'});r.end(d)})});
 const wss=new WebSocketServer({server:srv}),rooms=new Map();
-const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt','ml','mx','wp']);
+const RELAY=new Set(['st','ls','lp','le','lr','lx','sc','sg','hit','rc','mt','ml','mx','wp','blk','fi','bx']);
 /* 設定値 */
 const N_TURNS=+process.env.TURNS||3,T_TURN=+process.env.TURN_SEC||90,CD=+process.env.CD||3,GAP=+process.env.GAP||5,BONUS=60;
 const PICK=+process.env.PICK||10,PLACE=+process.env.PLACE||60,NOPLACE=250;

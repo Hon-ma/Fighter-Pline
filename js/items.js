@@ -11,6 +11,10 @@ function clearFx(p) {
   if (!p) return;
   p.shT = p.edT = p.bgT = 0;
   p.burnN = 0;
+  p.shHP = 0;
+  p.stunT = 0;
+  p.aimSpread = 0;
+  p.snb = false;
   p.msq = null;
   p.bub = false;
   p.sz = p.szt = 1;
@@ -34,6 +38,7 @@ function applyItem(ty) {
       break;
     case 'shield':
       p.shT = IT.shieldT;
+      p.shHP = IT.shieldHP;
       toast_('シールド展開！', IC.shield);
       break;
     case 'life':
@@ -54,7 +59,7 @@ function itemTick() {
   for (const it of items) {
     const a = now - it.t0;
     if (a < it.w || a >= it.w + it.l) continue;
-    if (Math.hypot(p.x - it.x, p.y - it.y) < IT.pick + C.r * p.sz && now > it.req) {
+    if (Math.hypot(p.x - it.x, p.y - it.y) < IT.grab + C.r * p.sz && now > it.req) {
       it.req = now + 0.4;
       tx({ t: 'ipk', id: it.id });
     }
@@ -64,17 +69,76 @@ function itemTick() {
 /* ---------- ミサイル ----------
  全員が同じミサイルを計算し、自分の機体への命中は自分が判定する(被弾は食らった側が判定)。
  爆発したら mx で全員に知らせる。 */
+/* ミサイルが距離 s(t) だけ進むのにかかる時間の逆: 加速テーブルの累積距離 */
+function msS(t) {
+  const c = IT.ms;
+  let s = 0,
+    i = 0;
+  while ((i + 1) * c.step <= t) {
+    s += Math.min(c.vmax, c.v0 * Math.pow(c.mul, i)) * c.step;
+    i++;
+  }
+  return s + Math.min(c.vmax, c.v0 * Math.pow(c.mul, i)) * (t - i * c.step);
+}
+
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* 目標の進行方向(遅いときは向き) */
+function targetDir(q) {
+  const s = Math.hypot(q.vx, q.vy);
+  return s > 80 ? [q.vx / s, q.vy / s] : [Math.cos(q.a), Math.sin(q.a)];
+}
+
+/* 1発目(直進): 目標が今の速度で動き続けると仮定した「命中予測地点」へ撃つ(偏差射撃) */
+function leadAngle(x, y, q) {
+  let a = Math.atan2(q.y - y, q.x - x);
+  for (let T = 0.05; T <= 7; T += 0.05) {
+    const px = clampN(q.x + q.vx * T, 8, W - 8),
+      py = clampN(q.y + q.vy * T, 8, H - 8);
+    a = Math.atan2(py - y, px - x);
+    if (msS(T) >= Math.hypot(px - x, py - y)) break;
+  }
+  return a;
+}
+
+/* 回り込み先: 目標の正面(side=+1)または真後ろ(side=-1)の少し離れた地点。
+   ミサイルがいる側へ横にずらし、目標の真上を突っ切って背中に当たらないようにする */
+function flankPoint(kd, x, y, q) {
+  const [ux, uy] = targetDir(q),
+    d = Math.hypot(q.x - x, q.y - y),
+    sp = Math.hypot(q.vx, q.vy),
+    o = clampN(d * kd.offK + sp * (kd.offV || 0), kd.offMin, kd.offMax + sp * (kd.offV || 0)),
+    sg = -uy * (x - q.x) + ux * (y - q.y) >= 0 ? 1 : -1;
+  return [
+    clampN(q.x + ux * kd.side * o - uy * sg * o * kd.lat, 20, W - 20),
+    clampN(q.y + uy * kd.side * o + ux * sg * o * kd.lat, 20, H - 20)
+  ];
+}
+
+/* 発射時の向き(タイプごと) */
+function msAim(k, x, y, q) {
+  const kd = IT.ms.kinds[k];
+  if (!kd.side) return leadAngle(x, y, q);
+  const [ax, ay] = flankPoint(kd, x, y, q);
+  return Math.atan2(ay - y, ax - x);
+}
+
+/* 自分を狙っていて、まだ脅威になるミサイルか(直進型は自分へ向かっている間だけ) */
+function isThreat(m) {
+  return (
+    m.tg == me && !!M && M.alive && (m.home || (M.x - m.x) * Math.cos(m.a) + (M.y - m.y) * Math.sin(m.a) > 0)
+  );
+}
+
 function launch(k, n) {
   const p = M,
     l = [];
-  for (const q of others()) if (q.alive) l.push([q.i, +Math.atan2(q.y - p.y, q.x - p.x).toFixed(3)]);
+  for (const q of others()) if (q.alive) l.push([q.i, +msAim(k, p.x, p.y, q).toFixed(3)]);
   if (!l.length) return 0;
   tx({ t: 'ml', n, k, x: rd(p.x), y: rd(p.y), l });
   addMs(me, n, k, p.x, p.y, l);
   return l.length;
 }
-
-/* 1人につき3発。波ごとにホーミング解除距離が異なる(200/100/50px) */
 function msqTick(dt) {
   const p = M,
     q = p && p.msq;
@@ -109,8 +173,9 @@ function addMs(o, n, k, x, y, l) {
       y,
       a,
       age: 0,
-      home: true,
-      rel: IT.ms.rels[k] || IT.ms.rels[0],
+      k,
+      mode: 'app',
+      home: !!IT.ms.kinds[k].side /* 直進型はホーミングしない */,
       tr: [],
       done: false
     })
@@ -164,14 +229,24 @@ function msTick(dt) {
     m.age += dt;
     const v = Math.min(c.vmax, c.v0 * Math.pow(c.mul, Math.floor(m.age / c.step))),
       tq = pl[m.tg];
+    const kd = c.kinds[m.k] || c.kinds[0];
     if (m.home) {
       if (!tq || !tq.alive || m.age >= c.homeT) m.home = false;
       else {
-        const dx = tq.x - m.x,
-          dy = tq.y - m.y;
-        if (Math.hypot(dx, dy) < m.rel) m.home = false;
+        /* 正面型/背後型: 目標の前(後ろ)の地点へ回り込み、その位置取りに入ったら目標へ直接向かう */
+        let ax = tq.x,
+          ay = tq.y;
+        const rx = m.x - tq.x,
+          ry = m.y - tq.y,
+          rd_ = Math.hypot(rx, ry);
+        if (m.mode != 'eng') {
+          const [ux, uy] = targetDir(tq);
+          if (((rx * ux + ry * uy) / (rd_ || 1)) * kd.side > kd.cone) m.mode = 'eng';
+          else [ax, ay] = flankPoint(kd, m.x, m.y, tq);
+        }
+        if (m.mode == 'eng' && rd_ < kd.rel) m.home = false;
         else {
-          let df = Math.atan2(dy, dx) - m.a;
+          let df = Math.atan2(ay - m.y, ax - m.x) - m.a;
           df = Math.atan2(Math.sin(df), Math.cos(df));
           const tr = c.turn * dt;
           m.a += Math.max(-tr, Math.min(tr, df));

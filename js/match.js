@@ -26,7 +26,15 @@ function place(p, x, y, a) {
     szt: 1,
     burnN: 0,
     burnT: 0,
-    msq: null
+    msq: null,
+    aimSpread: 0,
+    stunT: 0,
+    stunImm: 0,
+    fireT: 0,
+    blkT: 0,
+    shHP: 0,
+    auraT: {},
+    wp: { burstRem: 0, burstT: 0, cdT: 0, cdM: 1, idx: 0, noEn: false }
   });
 }
 
@@ -34,6 +42,8 @@ function newTurn(m) {
   S = [];
   fx = [];
   dmgTxt = [];
+  bullets = [];
+  fires = [];
   items = [];
   ms = [];
   cd = {};
@@ -72,7 +82,16 @@ function newTurn(m) {
       bgT: 0,
       burnN: 0,
       bub: false,
-      msq: null
+      msq: null,
+      aimSpread: 0,
+      stunT: 0,
+      stunImm: 0,
+      fireT: 0,
+      blkT: 0,
+      shHP: 0,
+      snb: false,
+      auraT: {},
+      wp: { burstRem: 0, burstT: 0, cdT: 0, cdM: 1, idx: 0, noEn: false }
     });
   }
   const [x, y] = spn(me);
@@ -80,7 +99,7 @@ function newTurn(m) {
   Object.assign(M, { dcd: 0, lp: -9, prev: false, rs: null, rt: 0, inv: 0 });
   cam.x = x;
   cam.y = y;
-  cam.lx = cam.ly = 0;
+  cam.vx = cam.vy = 0;
   pcam.x = x;
   pcam.y = y;
   pickUI();
@@ -104,7 +123,7 @@ function respawn(p) {
   place(p, x, y, Math.atan2(H / 2 - y, W / 2 - x));
   cam.x = x;
   cam.y = y;
-  cam.lx = cam.ly = 0;
+  cam.vx = cam.vy = 0;
 }
 
 function updCam(dt) {
@@ -120,16 +139,37 @@ function updCam(dt) {
   }
   const p = M;
   if (!p) return;
-  const mx = 150,
-    my = 90,
-    dx = p.x - cam.x,
-    dy = p.y - cam.y,
-    k = 1 - Math.exp(-10 * dt),
-    kl = 1 - Math.exp(-2.5 * dt);
-  if (Math.abs(dx) > mx) cam.x += (dx - Math.sign(dx) * mx) * k;
-  if (Math.abs(dy) > my) cam.y += (dy - Math.sign(dy) * my) * k;
-  cam.lx += (p.vx * 0.3 - cam.lx) * kl;
-  cam.ly += (p.vy * 0.3 - cam.ly) * kl;
-  view.x = Math.max(VW / 2, Math.min(W - VW / 2, cam.x + cam.lx));
-  view.y = Math.max(VH / 2, Math.min(H - VH / 2, cam.y + cam.ly));
+  /* 目標 = 自機 + 進行方向への先読み。ばねで追従するので、旋回してもカメラの速度が跳ねない */
+  let lx = p.vx * CAM.lead,
+    ly = p.vy * CAM.lead;
+  const ll = Math.hypot(lx, ly);
+  if (ll > CAM.leadMax) {
+    lx *= CAM.leadMax / ll;
+    ly *= CAM.leadMax / ll;
+  }
+  const w = CAM.omega,
+    /* 目標も端でクランプする: ばねが端へなめらかに減速して止まり、画面が急停止しない */
+    tx_ = Math.max(VW / 2, Math.min(W - VW / 2, p.x + lx)),
+    ty_ = Math.max(VH / 2, Math.min(H - VH / 2, p.y + ly));
+  cam.vx += (w * w * (tx_ - cam.x) - 2 * w * cam.vx) * dt;
+  cam.vy += (w * w * (ty_ - cam.y) - 2 * w * cam.vy) * dt;
+  cam.x += cam.vx * dt;
+  cam.y += cam.vy * dt;
+  /* フィールド端ではカメラを止める(ばねが外へ膨らんで戻りが遅れないように速度も消す) */
+  if (cam.x < VW / 2) {
+    cam.x = VW / 2;
+    if (cam.vx < 0) cam.vx = 0;
+  } else if (cam.x > W - VW / 2) {
+    cam.x = W - VW / 2;
+    if (cam.vx > 0) cam.vx = 0;
+  }
+  if (cam.y < VH / 2) {
+    cam.y = VH / 2;
+    if (cam.vy < 0) cam.vy = 0;
+  } else if (cam.y > H - VH / 2) {
+    cam.y = H - VH / 2;
+    if (cam.vy > 0) cam.vy = 0;
+  }
+  view.x = cam.x;
+  view.y = cam.y;
 }

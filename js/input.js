@@ -21,6 +21,10 @@ addEventListener('keydown', e => {
 
 addEventListener('keyup', e => (K[e.code] = 0));
 
+addEventListener('blur', () => {
+  for (const k in K) K[k] = 0;
+});
+
 function mpos(e) {
   const r = cv.getBoundingClientRect();
   mx = ((e.clientX - r.left) * VW) / r.width;

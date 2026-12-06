@@ -52,8 +52,30 @@ function drawTrap(t, al) {
       g.stroke();
       break;
     case 'mine': {
-      /* 地雷: 感知範囲・爆発範囲は表示しない。中心に薄く小さな本体だけ。起爆後の爆発予告のみ表示する */
-      g.globalAlpha = al * (t.cool > now ? 0.5 : 1);
+      /* 地雷: 設置者本人にだけ感知範囲(75)と爆破範囲(180)を見せる。他人には中心の小さな本体だけ */
+      const dor = t.cool > now;
+      if (t.o == me) {
+        g.globalAlpha = 0.45;
+        g.lineWidth = 1;
+        g.setLineDash([6, 6]);
+        if (!dor) {
+          g.beginPath();
+          g.arc(0, 0, 75, 0, 6.3);
+          g.stroke();
+        }
+        g.beginPath();
+        g.arc(0, 0, 180, 0, 6.3);
+        g.stroke();
+        g.setLineDash([]);
+        if (dor) {
+          g.globalAlpha = 0.9;
+          g.lineWidth = 3;
+          g.beginPath();
+          g.arc(0, 0, 22, -1.5708, -1.5708 + 6.2832 * (1 - (t.cool - now) / 10));
+          g.stroke();
+        }
+      }
+      g.globalAlpha = al * (dor ? 0.5 : 1);
       g.beginPath();
       g.arc(0, 0, t.pv ? 9 : 5, 0, 6.3);
       g.fill();
@@ -414,7 +436,7 @@ function drawMissiles() {
   for (const m of ms) {
     for (let i = 1; i < m.tr.length; i++) {
       g.globalAlpha = (0.6 * i) / m.tr.length;
-      g.strokeStyle = IC.missile;
+      g.strokeStyle = (IT.ms.kinds[m.k] || IT.ms.kinds[0]).col;
       g.lineWidth = 2 + (2 * i) / m.tr.length;
       g.beginPath();
       g.moveTo(m.tr[i - 1].x, m.tr[i - 1].y);
@@ -426,7 +448,7 @@ function drawMissiles() {
     g.translate(m.x, m.y);
     g.rotate(m.a);
     g.fillStyle = COL[m.o];
-    g.strokeStyle = IC.missile;
+    g.strokeStyle = (IT.ms.kinds[m.k] || IT.ms.kinds[0]).col;
     g.lineWidth = 2;
     g.beginPath();
     g.moveTo(9, 0);
@@ -436,7 +458,7 @@ function drawMissiles() {
     g.closePath();
     g.fill();
     g.stroke();
-    if (m.tg == me && m.home) {
+    if (isThreat(m)) {
       g.strokeStyle = '#ff3030';
       g.lineWidth = 1.5;
       g.globalAlpha = 0.6 + 0.4 * Math.sin(now * 14);
@@ -492,13 +514,42 @@ function drawAura(q) {
     g.fill();
     g.restore();
   }
+  if (q === M ? q.stunT > 0 : q.snb) {
+    /* スタン: 頭上を星がまわる */
+    g.save();
+    g.translate(q.x, q.y - R - 10);
+    g.fillStyle = '#ffe15a';
+    for (let i = 0; i < 3; i++) {
+      const a = now * 6 + i * 2.094;
+      g.beginPath();
+      g.arc(Math.cos(a) * 10, Math.sin(a) * 3, 2.5, 0, 6.3);
+      g.fill();
+    }
+    g.restore();
+  }
+  if (q === M && q.aimSpread > 0.02) {
+    /* 被弾で射撃がブレている範囲(自分の画面だけ) */
+    g.save();
+    g.translate(q.x, q.y);
+    g.rotate(q.a);
+    g.strokeStyle = '#ff7a45';
+    g.globalAlpha = 0.4;
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(Math.cos(q.aimSpread) * 80, Math.sin(q.aimSpread) * 80);
+    g.moveTo(0, 0);
+    g.lineTo(Math.cos(q.aimSpread) * 80, -Math.sin(q.aimSpread) * 80);
+    g.stroke();
+    g.restore();
+  }
   g.globalAlpha = 1;
 }
 
 function hudFx() {
   const p = M;
   if (!p) return;
-  let y = 76;
+  let y = 86;
   [
     ['シールド', 'shield', p.shT, IT.shieldT],
     ['エナジー', 'drink', p.edT, IT.drinkT],
@@ -526,7 +577,7 @@ function hudFx() {
     g.globalAlpha = 1;
   }
   if (p.alive) {
-    const n = ms.filter(m => m.tg == me && m.home).length;
+    const n = ms.filter(isThreat).length;
     if (n) {
       g.globalAlpha = 0.65 + 0.35 * Math.sin(now * 14);
       g.fillStyle = '#ff5030';
@@ -540,7 +591,7 @@ function hudFx() {
 
 function mArrows() {
   for (const m of ms) {
-    if (m.tg != me || !m.home) continue;
+    if (!isThreat(m)) continue;
     const sx = (m.x - view.x) * zm + VW / 2,
       sy = (m.y - view.y) * zm + VH / 2;
     if (sx > 0 && sx < VW && sy > 0 && sy < VH) continue;
@@ -577,9 +628,13 @@ function hud() {
   bar(16, 16, 220, 10, p.hp / p.mhp, p.col);
   bar(16, 30, 220, 6, p.e / C.eMax, p.lock ? '#888' : '#ffd54a');
   bar(16, 40, 220, 6, 1 - p.dcd / p.dcdM, p.dcd > 0 ? '#4a7a8a' : '#7dffb0');
+  {
+    const [wr, wc] = wpBar(p);
+    bar(16, 50, 220, 6, wr, wc);
+  }
   g.font = '10px system-ui';
   g.fillStyle = '#7f8aa8';
-  g.fillText('HP / エネルギー / ブースト', 16, 58);
+  g.fillText('HP / エネルギー / ブースト / 射撃(Shift)', 16, 68);
   g.font = 'bold 13px system-ui';
   g.textAlign = 'right';
   let y = 22;
@@ -679,7 +734,7 @@ function mini() {
     }
   }
   for (const m of ms)
-    if (m.tg == me && m.home) {
+    if (isThreat(m)) {
       g.fillStyle = '#ff3030';
       g.fillRect(x0 + m.x * k - 1.5, y0 + m.y * k - 1.5, 3, 3);
     }
@@ -793,6 +848,7 @@ function draw() {
   drawTraps();
   drawItems();
   drawMissiles();
+  drawFires();
   drawTrails();
   for (const q of Object.values(pl)) {
     if (!q.alive) continue;
@@ -823,6 +879,7 @@ function draw() {
       g.fillText(q.name, q.x, q.y - 14 - C.r * (q.sz - 1));
     }
   }
+  drawBullets();
   drawPreviews();
   drawDmgTxt();
   drawRespawn(dead, zs);
@@ -859,4 +916,60 @@ function drawDmgTxt() {
     g.fillText(f.txt, f.x, f.y - 34 * u);
   }
   g.globalAlpha = 1;
+}
+
+/* 弾: 機体色の本体 + 白い芯 + 進行方向の尾 */
+function drawBullets() {
+  g.save();
+  g.lineCap = 'round';
+  for (const b of bullets) {
+    const sp = Math.hypot(b.vx, b.vy) || 1,
+      L = b.sp == 'pierce' ? 60 : Math.min(34, sp * 0.03),
+      ux = b.vx / sp,
+      uy = b.vy / sp,
+      col = bulletCol(b);
+    if (b.sp == 'heavy') {
+      g.globalAlpha = 0.35;
+      g.fillStyle = col;
+      g.beginPath();
+      g.arc(b.x, b.y, b.r + 5, 0, 6.3);
+      g.fill();
+    }
+    g.globalAlpha = 0.9;
+    g.strokeStyle = col;
+    g.lineWidth = b.r * 2;
+    g.beginPath();
+    g.moveTo(b.x - ux * L, b.y - uy * L);
+    g.lineTo(b.x, b.y);
+    g.stroke();
+    g.globalAlpha = 1;
+    g.strokeStyle = LT ? '#222' : '#fff';
+    g.lineWidth = Math.max(1, b.r * 0.8);
+    g.beginPath();
+    g.moveTo(b.x - ux * L * 0.4, b.y - uy * L * 0.4);
+    g.lineTo(b.x, b.y);
+    g.stroke();
+  }
+  g.restore();
+}
+
+/* 炎ゾーン */
+function drawFires() {
+  for (const f of fires) {
+    const u = f.t / f.life;
+    g.save();
+    g.translate(f.x, f.y);
+    g.globalAlpha = (1 - u * 0.6) * (0.28 + 0.1 * Math.sin(now * 20 + f.x));
+    g.fillStyle = '#ff7a1f';
+    g.beginPath();
+    g.arc(0, 0, f.r, 0, 6.3);
+    g.fill();
+    g.globalAlpha = 0.6 * (1 - u);
+    g.strokeStyle = '#ffd54a';
+    g.lineWidth = 2;
+    g.beginPath();
+    g.arc(0, 0, f.r * (0.75 + 0.1 * Math.sin(now * 14)), 0, 6.3);
+    g.stroke();
+    g.restore();
+  }
 }
