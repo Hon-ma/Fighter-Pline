@@ -310,14 +310,14 @@ const COLD = COL.slice(),
   FG = () => (LT ? '#1b2030' : '#fff');
 
 const TR = {
-  wall: { n: '壁', d: '触れると大減速する長い壁', life: 3 },
-  saw: { n: 'ノコギリ', d: '往復する刃。触れると大ダメージ', life: 2 },
-  glue: { n: '粘着ワナ', d: '範囲内では大きく減速する', life: 2 },
-  mine: { n: '地雷', d: '踏むと爆発し範囲にダメージ。爆発後10秒で復活', life: 2 },
-  cutter: { n: 'ラインカッター', d: '通過するとラインが切れる', life: 3 },
-  panel: { n: '加速パネル', d: '踏むと向きの方向へ急加速する', life: 3 },
-  laser: { n: 'レーザー', d: '一定間隔で直線を撃つ砲台', life: 2 },
-  hole: { n: 'ブラックホール', d: '引き寄せ、中心に入ると即死', life: 2 }
+  wall: { n: '壁', d: '触れると大減速する長い壁', life: 5 },
+  saw: { n: 'ノコギリ', d: '往復する刃。触れると大ダメージ', life: 5 },
+  glue: { n: '粘着ワナ', d: '範囲内では大きく減速する', life: 5 },
+  mine: { n: '地雷', d: '踏むと爆発し範囲にダメージ。爆発後10秒で復活', life: 5 },
+  cutter: { n: 'ラインカッター', d: '通過するとラインが切れる', life: 5 },
+  panel: { n: '加速パネル', d: '踏むと向きの方向へ急加速する', life: 5 },
+  laser: { n: 'レーザー', d: '一定間隔で直線を撃つ砲台', life: 5 },
+  hole: { n: 'ブラックホール', d: '引き寄せ、中心に入ると即死', life: 5 }
 };
 
 const ICON = {
@@ -494,6 +494,20 @@ const WP = {
     range: 540,
     sp: 'wobble'
   }
+  // js/config.js の WP 定義の直後に置いて一括テスト調整
+Object.values(WP).forEach(w => {
+  w.v = Math.round(w.v * 1.5);          // 弾速 1.5倍
+  w.range = Math.round(w.range * 1.5);  // 射程 1.5倍（2倍にしたい場合は 2.0 に）
+  w.cost = +(w.cost * 1.25).toFixed(1); // コスト 1.25倍
+  w.r += 1.5;                           // 当たり判定半径を +1.5px 拡大して当てやすく
+  if (w.shots) {
+    w.shots.forEach(s => {
+      s.v = Math.round(s.v * 1.5);
+      s.range = Math.round(s.range * 1.5);
+      s.r += 1.5;
+    });
+  }
+});
 };
 const WP_SYS = {
   spineAuraR: 19 /* スパインの近接トゲの半径(相手の半径は別に加算) */,
