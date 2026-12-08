@@ -44,6 +44,12 @@ function newTurn(m) {
   dmgTxt = [];
   bullets = [];
   fires = [];
+  parts = [];
+  rings = [];
+  marks = [];
+  banners = [];
+  feed = [];
+  dmgFlash = whiteFlash = 0;
   items = [];
   ms = [];
   cd = {};
@@ -53,6 +59,7 @@ function newTurn(m) {
   rcs = {};
   sub = 'pick';
   pickT = m.T;
+  pickTot = m.T;
   turnN = m.n;
   turnTot = m.N;
   tres = null;

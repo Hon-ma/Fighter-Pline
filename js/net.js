@@ -136,6 +136,7 @@ function onMsg(m) {
       ft = 0;
       rcs = {};
       M.inv = 2;
+      goT = 0.9;
       items = [];
       ms = [];
       bullets = [];
@@ -233,6 +234,7 @@ function onMsg(m) {
     case 'sg': {
       const poly = m.poly.map(p => ({ x: p[0], y: p[1] }));
       fx.push({ poly, col: COL[f], t: 0 });
+      siegeFx(poly, COL[f]);
       shake(5);
       if (M && M.alive && phase == 'play') {
         if (hitPoly(poly, M)) hurt(M, m.dmg, f);
@@ -252,6 +254,7 @@ function onMsg(m) {
         const it = items.splice(k, 1)[0],
           q = pl[m.by];
         fx.push({ boom: { x: it.x, y: it.y, r: 45 }, col: q ? q.col : '#fff', t: 0 });
+        pickupFx(it.x, it.y, IC[it.type] || '#fff', q, it.type);
       }
       if (m.by == me) applyItem(m.type);
       break;
@@ -264,6 +267,7 @@ function onMsg(m) {
         { boom: { x: m.x0, y: m.y0, r: 28 }, col: COL[f], t: 0 },
         { boom: { x: m.x1, y: m.y1, r: 28 }, col: COL[f], t: 0 }
       );
+      warpFx(m.x0, m.y0, m.x1, m.y1, COL[f]);
       const q = pl[f];
       if (q) {
         q.x = m.x1;
@@ -279,7 +283,7 @@ function onMsg(m) {
     case 'hit': {
       /* 被弾した本人が判定して知らせてくる。全員の画面に、被弾した機体の頭上へダメージを出す */
       const v = pl[f];
-      if (v)
+      if (v) {
         dmgPop(
           v,
           m.dmg >= 9999 ? '即死' : fmtDmg(m.dmg),
@@ -287,6 +291,14 @@ function onMsg(m) {
           14 + Math.min(10, m.dmg * 0.3),
           m.dmg >= 9999 ? undefined : m.dmg
         );
+        hitFx(v, Math.min(m.dmg, 60), COL[m.by]);
+        if (m.by == me) marks.push({ x: v.x, y: v.y, t: 0, kill: !!m.kill }); /* 当てた手応え */
+        if (m.kill) {
+          deathFx(v);
+          feedAdd(m.by, f);
+          if (m.by == me && m.by != f) banner('撃破!  +' + C.S.kill, '#ffd54a', 1.4);
+        }
+      }
       if (m.by == me && M) {
         M.sc += m.dmg * C.S.dmg;
         if (m.kill) {
@@ -309,7 +321,10 @@ function onMsg(m) {
     }
     case 'blk': {
       const v = pl[f];
-      if (v) dmgPop(v, 'ガード', IC.shield, 14);
+      if (v) {
+        dmgPop(v, 'ガード', IC.shield, 14);
+        shieldFx(v, false);
+      }
       break;
     }
   }

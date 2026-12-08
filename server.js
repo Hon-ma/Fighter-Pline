@@ -14,7 +14,7 @@ const N_TURNS=+process.env.TURNS||3,T_TURN=+process.env.TURN_SEC||90,CD=+process
 const PICK=+process.env.PICK||10,PLACE=+process.env.PLACE||60,NOPLACE=250;
 const FIELD={2:[2400,1500],3:[2900,1800],4:[3400,2100]};
 const POOL=['wall','saw','glue','mine','cutter','panel','laser','hole'];
-const LIFE={wall:5,saw:5,glue:5,mine:5,cutter:5,panel:5,laser:5,hole:5};
+const LIFE={wall:3,saw:2,glue:2,mine:2,cutter:3,panel:3,laser:2,hole:2};
 /* アイテム設定 */
 const ITEMS=['missile','drink','shield','life','big'];
 const IT_FIRST=+process.env.ITEM_FIRST||5,IT_MIN=+process.env.ITEM_MIN||6,IT_MAX=+process.env.ITEM_MAX||10,IT_CAP=+process.env.ITEM_CAP||3,IT_WARN=+process.env.ITEM_WARN||2.5,IT_LIFE=+process.env.ITEM_LIFE||20;

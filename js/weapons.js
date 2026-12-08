@@ -133,6 +133,7 @@ function addBullets(o, n, k, svx, svy, list) {
       done: false
     })
   );
+  bullets.slice(-list.length).forEach(muzzleFx); /* 発射炎 */
 }
 
 /* ---------- 全弾の更新(全クライアント共通) ---------- */
@@ -264,6 +265,7 @@ function applyBulletHit(p, b) {
       p.stunImm = a.stun + WP_SYS.stunImm;
       p.dt = 0;
       toast_('スタン！', '#ffe15a');
+      stunFx(p);
     }
     shake(8);
   }
@@ -275,6 +277,7 @@ function bulletEnd(b, x, y, victim) {
   if (a.sp == 'fire') fires.push({ x, y, r: WP_SYS.fireR, t: 0, life: WP_SYS.fireT, o: b.o });
   if (a.sp == 'flare') {
     fx.push({ boom: { x, y, r: a.boomR }, col: '#ff5a5a', t: 0 });
+    explode(x, y, a.boomR, '#ff5a5a');
     const p = M;
     if (
       p &&
@@ -285,7 +288,7 @@ function bulletEnd(b, x, y, victim) {
       Math.hypot(p.x - x, p.y - y) < a.boomR + C.r * p.sz
     )
       hurt(p, a.boomDmg, b.o, 'b');
-  } else if (b.dmg >= 3) fx.push({ boom: { x, y, r: 10 }, col: bulletCol(b), t: 0 });
+  } else impactFx(x, y, b);
 }
 
 const bulletCol = b =>

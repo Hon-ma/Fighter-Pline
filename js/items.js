@@ -213,6 +213,7 @@ function boom(m, x, y, send) {
   const R = IT.ms.boomR,
     p = M;
   fx.push({ boom: { x, y, r: R }, col: IC.missile, t: 0 });
+  explode(x, y, R, (IT.ms.kinds[m.k] || IT.ms.kinds[0]).col);
   shake(4);
   if (p && p.alive && phase == 'play' && sub == 'fight') {
     const d = Math.max(0, Math.hypot(p.x - x, p.y - y) - C.r * (p.sz - 1));

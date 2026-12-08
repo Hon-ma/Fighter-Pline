@@ -72,6 +72,7 @@ function warp(p) {
     { boom: { x: x0, y: y0, r: 28 }, col: p.col, t: 0 },
     { boom: { x: p.x, y: p.y, r: 28 }, col: p.col, t: 0 }
   );
+  warpFx(x0, y0, p.x, p.y, p.col);
   tx({ t: 'wp', x0: rd(x0), y0: rd(y0), x1: rd(p.x), y1: rd(p.y) });
   return true;
 }

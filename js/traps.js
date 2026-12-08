@@ -143,6 +143,7 @@ function mineTick() {
       t.trig = null;
       t.cool = now + 10;
       fx.push({ boom: { x: t.x, y: t.y, r: 180 }, col: '#ff5030', t: 0 });
+      explode(t.x, t.y, 180, '#ff5030');
       shake(8);
       if (M && M.alive) {
         const d = Math.max(0, Math.hypot(M.x - t.x, M.y - t.y) - C.r * (M.sz - 1));

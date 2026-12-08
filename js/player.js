@@ -300,6 +300,7 @@ function checkSiege(p, s) {
         p.sc += C.S.siege;
         p.sg++;
         fx.push({ poly, col: p.col, t: 0 });
+        siegeFx(poly, p.col);
         shake(8);
         hs(0.08);
         sendSc();
@@ -367,6 +368,7 @@ function hurt(p, dmg, by, kd) {
       p.shHP -= dmg;
       if (p.shHP > 0) {
         dmgPop(p, 'ガード', IC.shield, 16);
+        shieldFx(p, false);
         if (!(p.blkT > 0)) {
           tx({ t: 'blk' });
           p.blkT = 0.3;
@@ -381,6 +383,7 @@ function hurt(p, dmg, by, kd) {
     p.inv = IT.shieldGrace;
     shake(5);
     fx.push({ boom: { x: p.x, y: p.y, r: 50 }, col: IC.shield, t: 0 });
+    shieldFx(p, true);
     toast_('シールドが割れた', IC.shield);
     dmgPop(p, 'ガード', IC.shield, 16);
     tx({ t: 'blk' });
@@ -398,6 +401,7 @@ function hurt(p, dmg, by, kd) {
     16 + Math.min(12, dmg * 0.35),
     dmg >= 9999 ? undefined : dmg
   );
+  hitFx(p, Math.min(dmg, 60), pl[by] ? pl[by].col : '#fff');
   p.hp -= dmg;
   const k = p.hp <= 0;
   tx({ t: 'hit', by, dmg, kill: k });
@@ -412,6 +416,9 @@ function hurt(p, dmg, by, kd) {
     setLine(false);
     p.lock = false;
     clearFx(p);
+    deathFx(p);
+    feedAdd(by, me);
+    banner('撃墜された…', '#ff6a6a', 1.6);
     dshake(dmg, 10);
     hs(0.1);
   } else dshake(dmg, 0, kd === 'b');

@@ -616,10 +616,15 @@ function mArrows() {
 }
 
 function bar(x, y, w, h, r, c) {
-  g.fillStyle = LT ? '#d5dbe8' : '#1c2438';
-  g.fillRect(x, y, w, h);
-  g.fillStyle = c;
-  g.fillRect(x, y, w * Math.max(0, Math.min(1, r)), h);
+  g.fillStyle = LT ? '#d5dbe8' : '#161e33';
+  rrect(x, y, w, h, h / 2);
+  g.fill();
+  const v = Math.max(0, Math.min(1, r));
+  if (v > 0) {
+    g.fillStyle = c;
+    rrect(x, y, Math.max(h, w * v), h, h / 2);
+    g.fill();
+  }
 }
 
 function hud() {
@@ -645,6 +650,12 @@ function hud() {
       g.fillText(q.name + '  ' + rd(q.sc), VW - 16, y);
       y += 18;
     });
+  g.save();
+  g.globalAlpha = 0.55;
+  g.fillStyle = LT ? '#ffffff' : '#0a0e1a';
+  rrect(VW / 2 - 50, 5, 100, 48, 14);
+  g.fill();
+  g.restore();
   g.textAlign = 'center';
   g.fillStyle = FG();
   g.font = 'bold 22px system-ui';
@@ -654,6 +665,8 @@ function hud() {
   g.fillText('ターン ' + turnN + '/' + turnTot, VW / 2, 46);
   hudFx();
   speedMeter();
+  drawFeed();
+  drawBanners();
   if (pop > 0) {
     g.textAlign = 'right';
     g.fillStyle = '#ffd54a';
@@ -661,29 +674,20 @@ function hud() {
     g.fillText('ボーナス +' + popV, VW - 16, 22 + 18 * Object.keys(pl).length + 4);
   }
   if (sub == 'fight' && !M.alive) {
+    g.save();
+    g.globalAlpha = 0.85;
+    g.fillStyle = 'rgba(10,14,26,.85)';
+    rrect(VW / 2 - 250, VH - 54, 500, 34, 17);
+    g.fill();
+    g.restore();
     g.textAlign = 'center';
     g.fillStyle = '#ffd54a';
-    g.font = 'bold 18px system-ui';
-    g.fillText('復活まで ' + Math.ceil(M.rt) + ' 秒 — マウスで復活位置を選ぼう', VW / 2, VH - 24);
+    g.font = 'bold 17px system-ui';
+    g.fillText('復活まで ' + Math.ceil(M.rt) + ' 秒 — マウスで復活位置を選ぼう', VW / 2, VH - 31);
   }
-  if (sub == 'cd') {
-    g.fillStyle = FG();
-    g.font = 'bold 72px system-ui';
-    g.textAlign = 'center';
-    g.fillText(Math.max(1, Math.ceil(cdT)), VW / 2, VH / 2);
-  }
-  if (sub == 'gap' && tres) {
-    g.fillStyle = '#000a';
-    g.fillRect(VW / 2 - 170, VH / 2 - 50, 340, 100);
-    g.fillStyle = '#fff';
-    g.textAlign = 'center';
-    g.font = 'bold 20px system-ui';
-    g.fillText('ターン ' + turnN + ' 終了', VW / 2, VH / 2 - 14);
-    g.font = '14px system-ui';
-    g.fillText('獲得 +' + rd(tres.g) + '  ボーナス +' + tres.b, VW / 2, VH / 2 + 14);
-    g.fillStyle = '#9aa6c4';
-    g.fillText(turnN < turnTot ? 'まもなく次のターン' : '集計中…', VW / 2, VH / 2 + 38);
-  }
+  if (sub == 'cd') drawCountdown();
+  if (goT > 0 && sub == 'fight') drawGo();
+  if (sub == 'gap' && tres) drawTurnEnd();
 }
 
 function mini() {
@@ -767,6 +771,10 @@ function arrows() {
 function draw() {
   g.setTransform(RS, 0, 0, RS, 0, 0);
   g.globalAlpha = 1;
+  if (phase != 'play') {
+    drawAttract(); /* メニュー・ロビー・結果の背景 */
+    return;
+  }
   g.fillStyle = BG();
   g.fillRect(0, 0, VW, VH);
   const dead = deadView(),
@@ -800,9 +808,25 @@ function draw() {
     g.lineTo(x1, y);
   }
   g.stroke();
-  g.strokeStyle = LT ? '#8d99b5' : '#3a4666';
+  g.strokeStyle = LT ? '#c9d1e3' : '#222d4a';
+  g.lineWidth = 2 / zs;
+  g.beginPath();
+  for (let x = Math.ceil(x0 / 400) * 400; x <= x1; x += 400) {
+    g.moveTo(x, y0);
+    g.lineTo(x, y1);
+  }
+  for (let y = Math.ceil(y0 / 400) * 400; y <= y1; y += 400) {
+    g.moveTo(x0, y);
+    g.lineTo(x1, y);
+  }
+  g.stroke();
+  g.save();
+  g.shadowColor = LT ? '#8d99b5' : '#4fd1ff';
+  g.shadowBlur = 18;
+  g.strokeStyle = LT ? '#8d99b5' : '#3f86c8';
   g.lineWidth = 4 / zs;
   g.strokeRect(0, 0, W, H);
+  g.restore();
   for (const f of fx) {
     g.globalAlpha = 0.35 * (1 - f.t / 0.4);
     g.fillStyle = f.col;
@@ -810,6 +834,13 @@ function draw() {
     if (f.boom) g.arc(f.boom.x, f.boom.y, f.boom.r, 0, 6.3);
     else f.poly.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
     g.fill();
+    if (f.poly) {
+      g.closePath();
+      g.globalAlpha = 0.9 * (1 - f.t / 0.4);
+      g.strokeStyle = f.col;
+      g.lineWidth = 3 / zs;
+      g.stroke();
+    }
   }
   g.lineJoin = 'round';
   g.lineWidth = 3 / zs;
@@ -818,6 +849,12 @@ function draw() {
     g.strokeStyle = COL[s.o];
     g.beginPath();
     s.pts.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y)));
+    const al0 = g.globalAlpha;
+    g.globalAlpha = al0 * 0.16; /* ラインのにじみ(光) */
+    g.lineWidth = 9 / zs;
+    g.stroke();
+    g.globalAlpha = al0;
+    g.lineWidth = 3 / zs;
     g.stroke();
   }
   for (const s of S) {
@@ -845,11 +882,13 @@ function draw() {
     g.stroke();
   }
   g.globalAlpha = 1;
+  drawLineHeads();
   drawTraps();
   drawItems();
   drawMissiles();
   drawFires();
   drawTrails();
+  drawParts('under');
   for (const q of Object.values(pl)) {
     if (!q.alive) continue;
     const iv = q === M ? q.inv > 0 : q.inv;
@@ -862,6 +901,12 @@ function draw() {
     g.beginPath();
     shapePath(q.ship);
     g.fill();
+    if (q.hf > 0) {
+      g.globalAlpha = Math.min(1, q.hf / 0.1); /* 被弾の瞬間は機体が白く光る */
+      g.fillStyle = LT ? '#222' : '#fff';
+      g.fill();
+      g.globalAlpha = 1;
+    }
     if (q === M) {
       g.globalAlpha = 0.6 * q.b;
       g.strokeStyle = q.col;
@@ -880,6 +925,9 @@ function draw() {
     }
   }
   drawBullets();
+  drawParts('over');
+  drawRings();
+  drawMarks();
   drawPreviews();
   drawDmgTxt();
   drawRespawn(dead, zs);
@@ -889,6 +937,7 @@ function draw() {
     drawSpeedLines();
     drawVignette();
   }
+  drawScreenFx();
   if (M && phase != 'menu' && phase != 'lobby') {
     if (sub == 'pick' || sub == 'place') hudPlace();
     else hud();

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>ラインバトル</title>
+<title>Fighter Pline</title>
 <style>
 :root{--bg:#e9ecf2;--fg:#1b2030;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b0e16;--fg:#d8def0;color-scheme:dark}}
@@ -10,16 +10,89 @@ html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);font:13px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;overflow:hidden}
 #w{position:relative;line-height:0;width:min(100vw,calc(100vh*1.6));aspect-ratio:8/5;overflow:hidden}
 canvas{width:100%;height:100%;display:block;background:#0b0e16}
-#ui{position:absolute;left:0;top:0;width:960px;height:600px;transform-origin:0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:#e8ecf8;font:15px/1.4 system-ui;text-align:center;background:#0b0e16cc;border-radius:8px}
-#ui input,#ui button{font:inherit;padding:8px 12px;border-radius:6px;border:1px solid #3a4666;background:#141a2b;color:#e8ecf8}
-#ui button{cursor:pointer;background:#2b6cff;border-color:#2b6cff}
-#ui b{font-size:34px;letter-spacing:6px}
-#ui button.cd{display:flex;flex-direction:column;gap:6px;align-items:center;width:170px;background:#141a2b;border:2px solid #3a4666;padding:12px;text-align:center}
-#ui button.cd.on{border-color:#ffd54a;background:#1d2540}
-#ui button.chip{padding:5px 9px;font-size:12px;background:#141a2b;border:2px solid #3a4666}
-#ui button.chip.on{border-color:#ffd54a;background:#1d2540}
-#ui button.chip.lock{opacity:.45}
-#ui button.sub{background:#141a2b;border:2px solid #3a4666}
+/* ---- UIオーバーレイ(960x600の座標系を拡大縮小して使う) ---- */
+#ui{position:absolute;left:0;top:0;width:960px;height:600px;transform-origin:0 0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;color:#e8ecf8;font:15px/1.4 "Segoe UI","Hiragino Sans","Noto Sans JP","Yu Gothic",system-ui,sans-serif;text-align:center}
+#ui.anim>*{animation:rise .42s cubic-bezier(.2,.8,.2,1) both}
+#ui.anim>*:nth-child(2){animation-delay:.06s}#ui.anim>*:nth-child(3){animation-delay:.12s}#ui.anim>*:nth-child(4){animation-delay:.18s}#ui.anim>*:nth-child(5){animation-delay:.24s}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+#ui b{letter-spacing:2px}
+/* ボタン(既定=メイン、.sub=控えめ) */
+#ui button{font:inherit;font-weight:600;letter-spacing:1px;padding:10px 22px;border-radius:10px;border:1px solid #6fa8ff;color:#fff;cursor:pointer;background:linear-gradient(180deg,#3d86ff,#2757d6);box-shadow:0 4px 18px rgba(61,134,255,.38),inset 0 1px 0 rgba(255,255,255,.28);transition:transform .12s,box-shadow .12s,filter .12s}
+#ui button:hover{transform:translateY(-2px);filter:brightness(1.12);box-shadow:0 8px 26px rgba(61,134,255,.5),inset 0 1px 0 rgba(255,255,255,.3)}
+#ui button:active{transform:translateY(0) scale(.98)}
+#ui button.big{font-size:19px;padding:13px 40px;letter-spacing:4px}
+#ui button.sub{background:rgba(20,28,50,.85);border:1px solid #3a4a78;box-shadow:none;color:#cfd9f5}
+#ui button.sub:hover{border-color:#6fa8ff;box-shadow:0 0 18px rgba(79,150,255,.3)}
+#ui input{font:inherit;padding:10px 14px;border-radius:10px;border:1px solid #33426e;background:rgba(9,14,28,.9);color:#fff;outline:none;text-align:center;letter-spacing:1px;transition:border-color .15s,box-shadow .15s}
+#ui input:focus{border-color:#4fd1ff;box-shadow:0 0 0 3px rgba(79,209,255,.22)}
+#ui input::placeholder{color:#5f6d92}
+/* パネル・ロゴ */
+.panel{background:linear-gradient(180deg,rgba(24,33,58,.84),rgba(11,17,33,.9));border:1px solid rgba(110,150,255,.3);border-radius:18px;padding:20px 26px;box-shadow:0 14px 50px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.05);backdrop-filter:blur(6px);display:flex;flex-direction:column;gap:12px;align-items:center}
+.logo{display:flex;flex-direction:column;align-items:center;gap:0;line-height:1}
+.logo .t{font:900 66px/1 "Segoe UI","Arial Black","Hiragino Sans",system-ui,sans-serif;letter-spacing:9px;font-style:italic;text-shadow:0 0 26px rgba(79,209,255,.45)}
+.logo .t em{font-style:italic;background:linear-gradient(90deg,#4fd1ff,#8f7bff 60%,#ff6ab0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.logo .tag{margin-top:6px;font-size:14px;letter-spacing:7px;color:#9fb3e6;opacity:.9}
+.logo svg{overflow:visible;margin-top:-4px}
+.lbl{font-size:11px;letter-spacing:3px;color:#7f93c8;text-transform:uppercase}
+.or{font-size:11px;color:#6577a6;letter-spacing:4px;display:flex;align-items:center;gap:10px;width:100%}
+.or:before,.or:after{content:"";flex:1;height:1px;background:linear-gradient(90deg,transparent,#33426e,transparent)}
+.row{display:flex;gap:10px;align-items:center;justify-content:center}
+.msg{min-height:20px;color:#ff8f8f;font-size:13px}
+.shipsel{display:flex;align-items:center;gap:14px;padding:8px 14px;border-radius:12px;background:rgba(9,14,28,.7);border:1px solid #2a3860}
+.shipsel .nm{display:flex;flex-direction:column;align-items:flex-start;line-height:1.25}
+.shipsel .nm small{font-size:11px;color:#7f93c8;letter-spacing:2px}
+/* キー表示 */
+.keys{display:flex;flex-wrap:wrap;gap:8px 16px;justify-content:center;font-size:12px;color:#93a3cf;max-width:860px}
+.keys span{display:inline-flex;align-items:center;gap:6px}
+.key{font-style:normal;display:inline-block;min-width:20px;padding:1px 7px;border:1px solid #455685;border-bottom-width:3px;border-radius:6px;background:#121a31;font:700 11px ui-monospace,Consolas,monospace;color:#d3e0ff}
+/* ロビー */
+.codebox{display:flex;gap:8px}
+.codebox i{font-style:normal;display:grid;place-items:center;width:58px;height:70px;border-radius:12px;font:800 40px ui-monospace,Consolas,monospace;color:#fff;background:linear-gradient(180deg,#121b36,#0a1124);border:1px solid #3d5aa8;box-shadow:0 0 22px rgba(79,150,255,.22),inset 0 0 18px rgba(79,150,255,.12);text-shadow:0 0 14px rgba(79,209,255,.7)}
+.pcards{display:flex;gap:12px}
+.pcard{--c:#4fd1ff;width:188px;padding:12px 10px 10px;border-radius:14px;background:linear-gradient(180deg,rgba(24,33,58,.88),rgba(11,17,33,.92));border:1px solid rgba(110,150,255,.25);border-top:3px solid var(--c);display:flex;flex-direction:column;align-items:center;gap:2px;position:relative;box-shadow:0 8px 28px rgba(0,0,0,.4),0 0 22px color-mix(in srgb,var(--c) 18%,transparent)}
+.pcard.empty{border-style:dashed;border-top-style:dashed;border-top-color:#33426e;opacity:.55;box-shadow:none;justify-content:center;min-height:116px;color:#6f80ae;letter-spacing:2px}
+.pcard .pn{font-weight:700;font-size:16px;color:var(--c)}
+.pcard .ps{font-size:11px;color:#8fa0cc;letter-spacing:1px}
+.badge{position:absolute;top:-10px;right:10px;font-size:10px;font-weight:800;letter-spacing:2px;padding:2px 8px;border-radius:99px;background:#ffd54a;color:#2a2200}
+.wait{color:#9fb3e6;font-size:14px;letter-spacing:2px;animation:pulse 1.6s infinite}
+@keyframes pulse{50%{opacity:.45}}
+/* 機体選択 */
+.chips{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;width:820px}
+#ui button.chip{padding:8px 6px 7px;font-size:12px;font-weight:600;letter-spacing:0;background:rgba(18,26,48,.92);border:2px solid #2d3b66;box-shadow:none;display:flex;flex-direction:column;align-items:center;gap:3px;border-radius:12px;color:#dbe5ff}
+#ui button.chip:hover{border-color:#6fa8ff;box-shadow:0 0 20px rgba(79,150,255,.3);transform:translateY(-2px)}
+#ui button.chip.on{border-color:#ffd54a;background:linear-gradient(180deg,#252f52,#161e3a);box-shadow:0 0 22px rgba(255,213,74,.28)}
+#ui button.chip.lock{opacity:.5}
+#sd{width:820px;display:flex;flex-direction:column;gap:6px;align-items:center;justify-content:center;min-height:196px;padding:12px 18px;border-radius:16px;background:linear-gradient(180deg,rgba(24,33,58,.8),rgba(11,17,33,.86));border:1px solid rgba(110,150,255,.25)}
+.stat{display:flex;gap:8px;align-items:center;font-size:13px}
+.stat span{width:36px;text-align:left;color:#9fb0dc}
+.stat i{display:inline-block;width:24px;height:8px;border-radius:3px;background:#27314f}
+.stat i.f{background:linear-gradient(90deg,#ffd54a,#ffb347);box-shadow:0 0 8px rgba(255,213,74,.5)}
+/* 結果 */
+.rtitle{font:800 13px/1 system-ui;letter-spacing:10px;color:#7f93c8}
+.winner{font:900 34px/1.1 "Segoe UI",system-ui,sans-serif;letter-spacing:4px;background:linear-gradient(90deg,#ffd54a,#ff9f43);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 16px rgba(255,200,70,.5))}
+.rlist{display:flex;flex-direction:column;gap:8px;width:760px}
+.rrow{--c:#4fd1ff;display:flex;align-items:center;gap:14px;padding:10px 16px;border-radius:14px;background:linear-gradient(90deg,rgba(24,33,58,.9),rgba(11,17,33,.92));border:1px solid rgba(110,150,255,.22);border-left:5px solid var(--c);position:relative;overflow:hidden}
+.rrow .bar{position:absolute;left:0;bottom:0;height:3px;background:linear-gradient(90deg,var(--c),transparent);opacity:.8}
+.rrow .rk{width:42px;font:900 28px/1 "Segoe UI",system-ui;color:#8fa0cc}
+.rrow.r1 .rk{color:#ffd54a;text-shadow:0 0 14px rgba(255,213,74,.6)}.rrow.r2 .rk{color:#d6dcee}.rrow.r3 .rk{color:#e0a070}
+.rrow .who{display:flex;flex-direction:column;align-items:flex-start;min-width:150px;line-height:1.25}
+.rrow .who b{font-size:17px;color:var(--c);letter-spacing:1px}
+.rrow .who small{font-size:11px;color:#8fa0cc}
+.rrow .chips2{display:flex;flex-wrap:wrap;gap:5px;flex:1;justify-content:flex-start}
+.rrow .chips2 span{font-size:11px;padding:2px 8px;border-radius:99px;background:#18213c;border:1px solid #2c3a66;color:#b9c7ee}
+.rrow .pt{font:900 30px/1 ui-monospace,Consolas,monospace;color:#fff;min-width:96px;text-align:right}
+.rrow .pt small{font-size:12px;color:#8fa0cc;margin-left:3px}
+/* 妨害カード選択 */
+.picktop{display:flex;align-items:center;gap:16px}
+.ring{position:relative;width:64px;height:64px;display:grid;place-items:center}
+.ring svg{position:absolute;inset:0;transform:rotate(-90deg)}
+.ring b{font:800 26px/1 ui-monospace,Consolas,monospace;letter-spacing:0}
+#ui button.cd{display:flex;flex-direction:column;gap:6px;align-items:center;width:176px;background:linear-gradient(180deg,rgba(24,33,58,.94),rgba(11,17,33,.96));border:2px solid #2d3b66;padding:14px 12px;text-align:center;box-shadow:0 8px 26px rgba(0,0,0,.4);position:relative;font-weight:400;letter-spacing:0}
+#ui button.cd:hover{border-color:#6fa8ff;transform:translateY(-4px)}
+#ui button.cd.on{border-color:#ffd54a;background:linear-gradient(180deg,#2a3358,#171f3c);box-shadow:0 0 28px rgba(255,213,74,.3)}
+#ui button.cd .hk{position:absolute;top:8px;left:10px;font:700 11px ui-monospace,monospace;color:#8fa0cc;border:1px solid #3a4a78;border-radius:6px;padding:0 6px;border-bottom-width:3px}
+#ui button.cd.on:after{content:"✓";position:absolute;top:6px;right:10px;color:#ffd54a;font-weight:900}
+.life{font-size:11px;color:#9fb0dc;padding:1px 9px;border-radius:99px;background:#18213c;border:1px solid #2c3a66}
 p{margin:0;opacity:.8;text-align:center;padding:0 8px}
 </style></head><body>
 <div id="w"><canvas id="c" width="960" height="600"></canvas><div id="ui"></div></div>
@@ -35,6 +108,7 @@ p{margin:0;opacity:.8;text-align:center;padding:0 8px}
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/speedfx.js"></script>
+<script src="js/effects.js"></script>
 <script src="js/render.js"></script>
 <script src="js/match.js"></script>
 <script src="js/input.js"></script>

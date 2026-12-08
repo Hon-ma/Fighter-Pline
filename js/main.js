@@ -21,6 +21,8 @@ function loop(t) {
     pickT = Math.max(0, pickT - dt);
     const e = document.getElementById('pt');
     if (e) e.textContent = Math.ceil(pickT);
+    const rg = document.getElementById('pring');
+    if (rg) rg.style.strokeDashoffset = 2 * Math.PI * 28 * (1 - pickT / (pickTot || 15));
   }
   if (sub == 'place') {
     placeT = Math.max(0, placeT - dt);
@@ -60,6 +62,7 @@ function loop(t) {
   fx = fx.filter(f => f.t < 0.4);
   dmgTxt.forEach(f => (f.t += dt));
   dmgTxt = dmgTxt.filter(f => f.t < 0.9);
+  if (phase == 'play') partsTick(dt);
   sh = Math.max(0, sh - 30 * dt);
   updCam(dt);
   sfxUpdate(dt);
